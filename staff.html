@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Team</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen pb-24">
+
+  <header class="px-5 pt-6 pb-4">
+    <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Team</p>
+    <h1 class="font-display text-2xl" id="shopNameLabel">—</h1>
+  </header>
+
+  <hr class="chalk-rule mx-5" />
+
+  <main class="px-5 mt-6 max-w-lg mx-auto space-y-4">
+
+    <div class="receipt-card p-5">
+      <p class="text-xs font-mono" style="color:#7A7060">Join code — share with staff</p>
+      <div class="flex items-center justify-between mt-1">
+        <p class="font-mono text-2xl font-semibold tracking-widest" id="joinCode">——————</p>
+        <button id="copyBtn" class="btn-ghost text-xs px-3 py-2" style="color:var(--ink);border-color:#C9C1AA">Copy</button>
+      </div>
+      <p class="text-xs mt-2" style="color:#9A9280">
+        New staff enter this on the "Join shop" tab of the login page. They'll be able to sell and view
+        the dashboard, but can't add products or manage the team.
+      </p>
+    </div>
+
+    <div>
+      <p class="font-mono text-xs uppercase tracking-widest mb-2" style="color:var(--paper-dim)">Members</p>
+      <div id="membersList" class="space-y-2"></div>
+    </div>
+  </main>
+
+  <nav class="fixed bottom-0 left-0 right-0 flex justify-around py-3 overflow-x-auto" style="background:var(--chalk-bg-2); border-top:1px solid var(--chalk-line)">
+    <a href="dashboard.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Dashboard</a>
+    <a href="pos.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Sell</a>
+    <a href="inventory.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Stock</a>
+    <a href="debts.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Debts</a>
+    <a href="staff.html" class="font-mono text-[11px]" style="color:var(--sukari)">Team</a>
+  </nav>
+
+<script type="module">
+import { db, collection, onSnapshot, requireShop, formatJoinCode } from "./firebase-config.js";
+
+requireShop(({ shopData, shopId }) => {
+  document.getElementById("shopNameLabel").textContent = shopData.shopName;
+  const code = formatJoinCode(shopId);
+  document.getElementById("joinCode").textContent = code;
+
+  document.getElementById("copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      const btn = document.getElementById("copyBtn");
+      const original = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => (btn.textContent = original), 1200);
+    } catch {}
+  });
+
+  onSnapshot(collection(db, "shops", shopId, "staff"), (snap) => {
+    const rows = [];
+    snap.forEach(d => rows.push(d.data()));
+    rows.sort((a, b) => (a.role === "Owner" ? -1 : 1) - (b.role === "Owner" ? -1 : 1));
+
+    document.getElementById("membersList").innerHTML = rows.map(m => `
+      <div class="receipt-card p-4 flex items-center justify-between">
+        <div>
+          <p class="font-semibold text-sm">${escapeHtml(m.name)}</p>
+          <p class="text-xs font-mono mt-0.5" style="color:#7A7060">${escapeHtml(m.email)}</p>
+        </div>
+        <span class="badge-out" style="background:${m.role === 'Owner' ? 'var(--duka-teal)' : 'var(--ink)'}; color:${m.role === 'Owner' ? '#fff' : 'var(--sukari)'}">${m.role}</span>
+      </div>
+    `).join("");
+  });
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

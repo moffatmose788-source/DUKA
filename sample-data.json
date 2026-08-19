@@ -1,0 +1,69 @@
+{
+  "users/UID_jane": {
+    "name": "Jane Wanjiru",
+    "email": "jane@boutique.com",
+    "role": "Owner",
+    "shopId": "shop_abc123"
+  },
+
+  "shops/shop_abc123": {
+    "shopName": "Mwajuma Boutique",
+    "shopType": "Boutique",
+    "ownerId": "UID_jane",
+    "subscriptionStatus": "active",
+    "subscriptionExpiresAt": "2026-09-18T00:00:00.000Z",
+    "createdAt": "2026-08-01T09:12:00.000Z"
+  },
+
+  "shops/shop_abc123/inventory/prod_001": {
+    "productName": "Denim Jeans (blue, M)",
+    "unitOfMeasure": "pcs",
+    "buyingPrice": 800,
+    "sellingPrice": 1200,
+    "currentStock": 14,
+    "minStockAlert": 3
+  },
+
+  "shops/shop_def456/inventory/prod_090": {
+    "productName": "Rice (Pishori)",
+    "unitOfMeasure": "kg",
+    "buyingPrice": 130,
+    "sellingPrice": 160,
+    "currentStock": 42.5,
+    "minStockAlert": 10
+  },
+
+  "shops/shop_abc123/sales/sale_555": {
+    "productId": "prod_001",
+    "productName": "Denim Jeans (blue, M)",
+    "quantity": 2,
+    "unitOfMeasure": "pcs",
+    "totalAmount": 2400,
+    "totalProfit": 800,
+    "paymentMethod": "cash",
+    "timestamp": "2026-08-19T11:42:00.000Z"
+  },
+
+  "shops/shop_abc123/debts/debt_012": {
+    "customerName": "Peter Otieno",
+    "customerPhone": "0722000111",
+    "item": "Denim Jeans (blue, M) × 1",
+    "amount": 1200,
+    "status": "owing",
+    "createdAt": "2026-08-19T14:05:00.000Z"
+  },
+
+  "shops/shop_abc123/staff/UID_jane": {
+    "name": "Jane Wanjiru",
+    "email": "jane@boutique.com",
+    "role": "Owner",
+    "joinedAt": "2026-08-01T09:12:00.000Z"
+  },
+
+  "shops/shop_abc123/staff/UID_moses": {
+    "name": "Moses Kiptoo",
+    "email": "moses@boutique.com",
+    "role": "Staff",
+    "joinedAt": "2026-08-10T08:00:00.000Z"
+  }
+}

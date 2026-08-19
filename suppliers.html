@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Suppliers</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen pb-10">
+
+  <header class="px-5 pt-6 pb-4 flex items-center gap-3">
+    <a href="inventory.html" class="btn-ghost text-xs px-3 py-2">← Back</a>
+    <div>
+      <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Restock from</p>
+      <h1 class="font-display text-2xl">Supplier directory</h1>
+    </div>
+  </header>
+
+  <hr class="chalk-rule mx-5" />
+
+  <main class="px-5 mt-6 max-w-lg mx-auto">
+    <p class="text-sm mb-4" style="color:var(--paper-dim)" id="intro">Recommended wholesale spots for your shop type.</p>
+    <div id="supplierList" class="space-y-3"></div>
+  </main>
+
+<script type="module">
+import { requireShop } from "./firebase-config.js";
+
+// Static directory. Swap or extend this with real contacts you trust —
+// it's just a shortcut list, not fetched from anywhere.
+const DIRECTORY = {
+  Boutique: [
+    { name: "Gikomba Market", note: "Nairobi's biggest secondhand & new clothing wholesale market.", area: "Gikomba, Nairobi" },
+    { name: "Toi Market", note: "Affordable secondhand clothes and shoes, good for boutiques.", area: "Kibra, Nairobi" },
+    { name: "Eastleigh Wholesalers", note: "New clothing, fabrics, and accessories at bulk prices.", area: "Eastleigh, Nairobi" },
+  ],
+  Cereals: [
+    { name: "Marikiti (Wakulima Market)", note: "Fresh produce and grains straight from farmers, very early mornings.", area: "Muthurwa, Nairobi" },
+    { name: "Nyamakima Traders", note: "Cereals, grains, and dry foodstuffs wholesale.", area: "Nyamakima, Nairobi" },
+    { name: "Marikiti Grain Millers", note: "Maize, beans, rice and flour in bulk sacks.", area: "Muthurwa, Nairobi" },
+  ],
+  General: [
+    { name: "Kamukunji Wholesalers", note: "General household goods, hardware, and mixed retail stock.", area: "Kamukunji, Nairobi" },
+    { name: "Muthurwa Market", note: "Wide mix of general goods at wholesale prices.", area: "Muthurwa, Nairobi" },
+    { name: "Gikomba Market", note: "Also useful for general dukas needing mixed stock.", area: "Gikomba, Nairobi" },
+  ],
+};
+
+requireShop(({ shopData }) => {
+  const list = DIRECTORY[shopData.shopType] || DIRECTORY.General;
+  document.getElementById("intro").textContent =
+    `Recommended wholesale spots for a ${shopData.shopType.toLowerCase()} shop.`;
+
+  document.getElementById("supplierList").innerHTML = list.map(s => `
+    <div class="receipt-card p-4">
+      <p class="font-semibold">${s.name}</p>
+      <p class="text-xs font-mono mt-0.5" style="color:#7A7060">${s.area}</p>
+      <p class="text-sm mt-2" style="color:#3A3226">${s.note}</p>
+    </div>
+  `).join("");
+});
+</script>
+</body>
+</html>

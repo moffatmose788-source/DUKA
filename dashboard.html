@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen pb-24">
+
+  <header class="px-5 pt-6 pb-4 flex items-center justify-between">
+    <div>
+      <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)" id="shopTypeLabel">Shop</p>
+      <h1 class="font-display text-2xl" id="shopNameLabel">—</h1>
+    </div>
+    <button id="logoutBtn" class="btn-ghost text-xs px-3 py-2">Log out</button>
+  </header>
+
+  <hr class="chalk-rule mx-5" />
+
+  <main class="px-5 mt-6 space-y-4 max-w-lg mx-auto">
+    <p class="font-mono text-xs uppercase tracking-widest" style="color:var(--paper-dim)" id="todayLabel">Today</p>
+
+    <div class="grid grid-cols-2 gap-4">
+      <div class="receipt-card p-5">
+        <p class="text-xs font-mono" style="color:#7A7060">Total sales today</p>
+        <p class="metric-figure text-2xl mt-1" id="totalSales">KSh 0</p>
+      </div>
+      <div class="receipt-card p-5">
+        <p class="text-xs font-mono" style="color:#7A7060">Net profit today</p>
+        <p class="metric-figure text-2xl mt-1" style="color:var(--duka-teal)" id="totalProfit">KSh 0</p>
+      </div>
+    </div>
+
+    <div class="receipt-card p-5 mt-4">
+      <div class="flex items-center justify-between mb-3">
+        <p class="font-display text-sm">Today's sales</p>
+        <button id="resetViewBtn" class="text-xs font-mono underline" style="color:#7A7060">Reset view</button>
+      </div>
+      <div id="salesList" class="space-y-2 text-sm font-mono">
+        <p style="color:#9A9280">No sales recorded yet today.</p>
+      </div>
+    </div>
+
+    <div id="restockBanner" class="hidden receipt-card p-4 flex items-center justify-between">
+      <p class="text-sm font-mono" id="restockText"></p>
+      <a href="inventory.html" class="badge-alert">Restock →</a>
+    </div>
+
+    <div id="debtsBanner" class="hidden receipt-card p-4 flex items-center justify-between">
+      <p class="text-sm font-mono" id="debtsText"></p>
+      <a href="debts.html" class="badge-out">Book of Debts →</a>
+    </div>
+  </main>
+
+  <nav class="fixed bottom-0 left-0 right-0 flex justify-around py-3 overflow-x-auto" style="background:var(--chalk-bg-2); border-top:1px solid var(--chalk-line)">
+    <a href="dashboard.html" class="font-mono text-[11px]" style="color:var(--sukari)">Dashboard</a>
+    <a href="pos.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Sell</a>
+    <a href="inventory.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Stock</a>
+    <a href="debts.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Debts</a>
+    <a href="staff.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Team</a>
+  </nav>
+
+<script type="module">
+import { db, collection, query, where, onSnapshot, requireShop, wireLogout, formatKsh } from "./firebase-config.js";
+
+wireLogout(document.getElementById("logoutBtn"));
+
+const startOfToday = new Date();
+startOfToday.setHours(0, 0, 0, 0);
+document.getElementById("todayLabel").textContent =
+  new Date().toLocaleDateString("en-KE", { weekday: "long", day: "numeric", month: "long" });
+
+requireShop(({ shopData, shopId }) => {
+  document.getElementById("shopNameLabel").textContent = shopData.shopName;
+  document.getElementById("shopTypeLabel").textContent = shopData.shopType;
+
+  // Only fetch today's sales — keeps reads minimal for the Firebase free tier.
+  const salesQ = query(
+    collection(db, "shops", shopId, "sales"),
+    where("timestamp", ">=", startOfToday.toISOString())
+  );
+
+  onSnapshot(salesQ, (snap) => {
+    let totalSales = 0, totalProfit = 0;
+    const rows = [];
+    snap.forEach((d) => {
+      const s = d.data();
+      totalSales += s.totalAmount || 0;
+      totalProfit += s.totalProfit || 0;
+      rows.push(s);
+    });
+    rows.sort((a, b) => (b.timestamp || "").localeCompare(a.timestamp || ""));
+
+    document.getElementById("totalSales").textContent = formatKsh(totalSales);
+    document.getElementById("totalProfit").textContent = formatKsh(totalProfit);
+
+    const listEl = document.getElementById("salesList");
+    listEl.innerHTML = rows.length
+      ? rows.map(r => `
+        <div class="flex justify-between border-b pb-2" style="border-color:#E4DEC8">
+          <span>${escapeHtml(r.productName)} × ${r.quantity}</span>
+          <span>${formatKsh(r.totalAmount)}</span>
+        </div>`).join("")
+      : `<p style="color:#9A9280">No sales recorded yet today.</p>`;
+  });
+
+  // Watch inventory for low-stock items to surface a quick banner.
+  onSnapshot(collection(db, "shops", shopId, "inventory"), (snap) => {
+    let low = 0;
+    snap.forEach((d) => {
+      const it = d.data();
+      if (it.currentStock <= it.minStockAlert) low++;
+    });
+    const banner = document.getElementById("restockBanner");
+    if (low > 0) {
+      document.getElementById("restockText").textContent =
+        low === 1 ? "1 item needs restocking" : `${low} items need restocking`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  });
+
+  // Watch outstanding debts to surface a quick banner.
+  onSnapshot(collection(db, "shops", shopId, "debts"), (snap) => {
+    let owed = 0, count = 0;
+    snap.forEach((d) => {
+      const debt = d.data();
+      if (debt.status === "owing") { owed += debt.amount || 0; count++; }
+    });
+    const banner = document.getElementById("debtsBanner");
+    if (count > 0) {
+      document.getElementById("debtsText").textContent =
+        `${formatKsh(owed)} owed by ${count} ${count === 1 ? "customer" : "customers"}`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  });
+});
+
+document.getElementById("resetViewBtn").addEventListener("click", () => location.reload());
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

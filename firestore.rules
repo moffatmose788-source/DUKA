@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // A user can only read/write their own profile document.
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // The shop's top-level doc (name/type/subscription) can be READ by any
+    // signed-in user, so a staff member can look it up by ID when joining.
+    // WRITE is only allowed when creating a brand-new shop, or when the
+    // requester's own profile already links to this shop.
+    match /shops/{shopId} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null && (
+        !exists(/databases/$(database)/documents/shops/$(shopId)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.shopId == shopId
+      );
+
+      // Everything inside a shop — inventory, sales, debts, staff — is only
+      // readable/writable by users whose profile.shopId matches it.
+      match /{document=**} {
+        allow read, write: if request.auth != null &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.shopId == shopId;
+      }
+    }
+  }
+}

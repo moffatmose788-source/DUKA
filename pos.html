@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Sell</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen pb-24">
+
+  <header class="px-5 pt-6 pb-4">
+    <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Record a sale</p>
+    <h1 class="font-display text-2xl" id="shopNameLabel">—</h1>
+  </header>
+
+  <hr class="chalk-rule mx-5" />
+
+  <main class="px-5 mt-6 max-w-lg mx-auto">
+    <div id="emptyState" class="hidden text-center py-16">
+      <p class="font-display text-lg" style="color:var(--paper-dim)">No products yet</p>
+      <a href="inventory.html" class="text-sm underline mt-1 inline-block" style="color:var(--sukari)">Add products first →</a>
+    </div>
+
+    <div id="productGrid" class="grid grid-cols-2 gap-3"></div>
+  </main>
+
+  <!-- Sell modal -->
+  <div id="modal" class="hidden fixed inset-0 flex items-end sm:items-center justify-center p-4" style="background:rgba(0,0,0,.6)">
+    <div class="receipt-card p-6 w-full max-w-sm">
+      <p class="font-display text-lg" id="modalProductName">Product</p>
+      <p class="text-xs font-mono mb-4" id="modalStockLine" style="color:#7A7060"></p>
+
+      <label class="block text-sm font-mono mb-1" style="color:#7A7060">Quantity sold</label>
+      <input id="qtyInput" type="number" step="0.01" min="0.01" placeholder="e.g. 1.5" required
+        class="w-full border rounded-lg px-3 py-2.5 mb-3" style="border-color:#C9C1AA;background:#fff" />
+
+      <div class="flex justify-between text-sm font-mono mb-3" style="color:#7A7060">
+        <span>Total</span>
+        <span id="totalPreview">KSh 0</span>
+      </div>
+
+      <label class="flex items-center gap-2 text-sm mb-3" style="color:#3A3226">
+        <input type="checkbox" id="creditCheck" class="w-4 h-4" />
+        Sell on credit (customer pays later)
+      </label>
+
+      <div id="creditFields" class="hidden space-y-3 mb-3">
+        <input id="creditName" placeholder="Customer name" class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input id="creditPhone" type="tel" placeholder="Phone (optional, for reminders)" class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+      </div>
+
+      <div class="flex gap-3">
+        <button id="cancelBtn" class="btn-ghost flex-1" style="color:var(--ink);border-color:#C9C1AA">Cancel</button>
+        <button id="confirmBtn" class="btn-primary flex-1">Record sale</button>
+      </div>
+      <p id="saleError" class="text-sm mt-3 hidden" style="color:var(--matatu)"></p>
+    </div>
+  </div>
+
+  <nav class="fixed bottom-0 left-0 right-0 flex justify-around py-3 overflow-x-auto" style="background:var(--chalk-bg-2); border-top:1px solid var(--chalk-line)">
+    <a href="dashboard.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Dashboard</a>
+    <a href="pos.html" class="font-mono text-[11px]" style="color:var(--sukari)">Sell</a>
+    <a href="inventory.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Stock</a>
+    <a href="debts.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Debts</a>
+    <a href="staff.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Team</a>
+  </nav>
+
+<script type="module">
+import {
+  db, doc, collection, addDoc, updateDoc, increment, onSnapshot,
+  requireShop, formatKsh
+} from "./firebase-config.js";
+
+let currentShopId = null;
+let products = [];
+let selected = null;
+
+requireShop(({ shopData, shopId }) => {
+  currentShopId = shopId;
+  document.getElementById("shopNameLabel").textContent = shopData.shopName;
+
+  onSnapshot(collection(db, "shops", shopId, "inventory"), (snap) => {
+    products = [];
+    snap.forEach(d => products.push({ id: d.id, ...d.data() }));
+    products.sort((a, b) => a.productName.localeCompare(b.productName));
+    renderGrid();
+  });
+});
+
+function renderGrid() {
+  const grid = document.getElementById("productGrid");
+  const empty = document.getElementById("emptyState");
+  if (products.length === 0) {
+    empty.classList.remove("hidden");
+    grid.innerHTML = "";
+    return;
+  }
+  empty.classList.add("hidden");
+
+  grid.innerHTML = products.map(p => {
+    const out = p.currentStock <= 0;
+    return `
+      <button data-id="${p.id}" ${out ? "disabled" : ""}
+        class="receipt-card p-4 text-left ${out ? "opacity-50" : ""}">
+        <p class="font-semibold text-sm">${escapeHtml(p.productName)}</p>
+        <p class="text-xs font-mono mt-1" style="color:#7A7060">${formatKsh(p.sellingPrice)} / ${p.unitOfMeasure}</p>
+        <p class="text-xs font-mono" style="color:#9A9280">${out ? "Out of stock" : p.currentStock + " left"}</p>
+      </button>`;
+  }).join("");
+
+  grid.querySelectorAll("button[data-id]").forEach(btn => {
+    btn.addEventListener("click", () => openModal(btn.dataset.id));
+  });
+}
+
+const modal = document.getElementById("modal");
+const qtyInput = document.getElementById("qtyInput");
+
+function openModal(productId) {
+  selected = products.find(p => p.id === productId);
+  document.getElementById("modalProductName").textContent = selected.productName;
+  document.getElementById("modalStockLine").textContent =
+    `${selected.currentStock} ${selected.unitOfMeasure} in stock · ${formatKsh(selected.sellingPrice)} each`;
+  qtyInput.value = "";
+  qtyInput.max = selected.currentStock;
+  document.getElementById("creditCheck").checked = false;
+  document.getElementById("creditFields").classList.add("hidden");
+  document.getElementById("creditName").value = "";
+  document.getElementById("creditPhone").value = "";
+  updatePreview();
+  document.getElementById("saleError").classList.add("hidden");
+  modal.classList.remove("hidden");
+}
+
+document.getElementById("creditCheck").addEventListener("change", (e) => {
+  document.getElementById("creditFields").classList.toggle("hidden", !e.target.checked);
+});
+
+qtyInput.addEventListener("input", updatePreview);
+function updatePreview() {
+  const qty = parseFloat(qtyInput.value) || 0;
+  document.getElementById("totalPreview").textContent = formatKsh(qty * (selected?.sellingPrice || 0));
+}
+
+document.getElementById("cancelBtn").onclick = () => modal.classList.add("hidden");
+
+document.getElementById("confirmBtn").addEventListener("click", async () => {
+  const errEl = document.getElementById("saleError");
+  errEl.classList.add("hidden");
+  const qty = parseFloat(qtyInput.value);
+
+  if (!qty || qty <= 0) {
+    errEl.textContent = "Enter a quantity greater than zero.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+  if (qty > selected.currentStock) {
+    errEl.textContent = `Only ${selected.currentStock} ${selected.unitOfMeasure} left in stock.`;
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const onCredit = document.getElementById("creditCheck").checked;
+  const creditName = document.getElementById("creditName").value.trim();
+  if (onCredit && !creditName) {
+    errEl.textContent = "Enter the customer's name for a credit sale.";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  const btn = document.getElementById("confirmBtn");
+  btn.disabled = true; btn.textContent = "Recording…";
+
+  try {
+    const totalAmount = qty * selected.sellingPrice;
+    const totalProfit = qty * (selected.sellingPrice - selected.buyingPrice);
+
+    await addDoc(collection(db, "shops", currentShopId, "sales"), {
+      productId: selected.id,
+      productName: selected.productName,
+      quantity: qty,
+      unitOfMeasure: selected.unitOfMeasure,
+      totalAmount,
+      totalProfit,
+      paymentMethod: onCredit ? "credit" : "cash",
+      timestamp: new Date().toISOString(),
+    });
+
+    await updateDoc(doc(db, "shops", currentShopId, "inventory", selected.id), {
+      currentStock: increment(-qty),
+    });
+
+    if (onCredit) {
+      await addDoc(collection(db, "shops", currentShopId, "debts"), {
+        customerName: creditName,
+        customerPhone: document.getElementById("creditPhone").value.trim(),
+        item: `${selected.productName} × ${qty}`,
+        amount: totalAmount,
+        status: "owing",
+        createdAt: new Date().toISOString(),
+      });
+    }
+
+    modal.classList.add("hidden");
+  } catch (err) {
+    errEl.textContent = "Couldn't record that sale. Please try again.";
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false; btn.textContent = "Record sale";
+  }
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Sign in</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md">
+
+    <div class="text-center mb-8">
+      <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Bidhaa · Faida · Hisa</p>
+      <h1 class="font-display text-4xl mt-2" style="color:var(--paper)">Duka Ledger</h1>
+      <p class="mt-2 text-sm" style="color:var(--paper-dim)">One app, every shop keeps its own drawer.</p>
+    </div>
+
+    <div class="receipt-card p-6">
+      <!-- Tabs -->
+      <div class="flex mb-5 text-sm font-mono">
+        <button id="tabLogin" class="flex-1 py-2 border-b-2 font-semibold" style="border-color:var(--ink)">Log in</button>
+        <button id="tabSignup" class="flex-1 py-2 border-b-2" style="border-color:transparent;color:#7A7060">Create shop</button>
+        <button id="tabJoin" class="flex-1 py-2 border-b-2" style="border-color:transparent;color:#7A7060">Join shop</button>
+      </div>
+
+      <!-- LOGIN FORM -->
+      <form id="loginForm" class="space-y-3">
+        <input type="email" id="loginEmail" placeholder="Email" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input type="password" id="loginPassword" placeholder="Password" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <button type="submit" id="loginBtn" class="btn-primary w-full">Log in</button>
+        <p id="loginError" class="text-sm hidden" style="color:var(--matatu)"></p>
+      </form>
+
+      <!-- SIGNUP FORM -->
+      <form id="signupForm" class="space-y-3 hidden">
+        <input type="text" id="suName" placeholder="Your name" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input type="email" id="suEmail" placeholder="Email" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input type="password" id="suPassword" placeholder="Password (min 6 characters)" required minlength="6"
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <hr class="chalk-rule my-3" style="opacity:.25" />
+        <input type="text" id="suShopName" placeholder="Shop name, e.g. Mwajuma Boutique" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <select id="suShopType" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff">
+          <option value="">Shop type…</option>
+          <option value="Boutique">Boutique (sold by piece)</option>
+          <option value="Cereals">Cereals / grocery (sold by kg)</option>
+          <option value="General">General duka</option>
+        </select>
+        <button type="submit" id="signupBtn" class="btn-primary w-full">Create my shop</button>
+        <p id="signupError" class="text-sm hidden" style="color:var(--matatu)"></p>
+      </form>
+
+      <!-- JOIN SHOP FORM (staff) -->
+      <form id="joinForm" class="space-y-3 hidden">
+        <input type="text" id="jName" placeholder="Your name" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input type="email" id="jEmail" placeholder="Email" required
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <input type="password" id="jPassword" placeholder="Password (min 6 characters)" required minlength="6"
+          class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <hr class="chalk-rule my-3" style="opacity:.25" />
+        <input type="text" id="jCode" placeholder="Shop join code, e.g. ABC123" required
+          class="w-full border rounded-lg px-3 py-2.5 font-mono uppercase" style="border-color:#C9C1AA;background:#fff" />
+        <p class="text-xs" style="color:#7A7060">Ask your shop owner for this code — it's on their Team page.</p>
+        <button type="submit" id="joinBtn" class="btn-primary w-full">Join shop</button>
+        <p id="joinError" class="text-sm hidden" style="color:var(--matatu)"></p>
+      </form>
+    </div>
+
+    <p class="text-center text-xs mt-6 font-mono" style="color:var(--paper-dim)">
+      KSh 300/month after your shop is created. Cancel anytime.
+    </p>
+  </div>
+
+<script type="module">
+import {
+  auth, db, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  doc, setDoc, getDoc, genShopId, joinCodeToShopId
+} from "./firebase-config.js";
+
+const tabLogin = document.getElementById("tabLogin");
+const tabSignup = document.getElementById("tabSignup");
+const tabJoin = document.getElementById("tabJoin");
+const loginForm = document.getElementById("loginForm");
+const signupForm = document.getElementById("signupForm");
+const joinForm = document.getElementById("joinForm");
+const tabs = { login: tabLogin, signup: tabSignup, join: tabJoin };
+const forms = { login: loginForm, signup: signupForm, join: joinForm };
+
+function showTab(which) {
+  for (const key in tabs) {
+    const active = key === which;
+    forms[key].classList.toggle("hidden", !active);
+    tabs[key].style.borderColor = active ? "var(--ink)" : "transparent";
+    tabs[key].style.color = active ? "var(--ink)" : "#7A7060";
+  }
+}
+tabLogin.onclick = () => showTab("login");
+tabSignup.onclick = () => showTab("signup");
+tabJoin.onclick = () => showTab("join");
+
+// ---- LOGIN ----
+loginForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("loginBtn");
+  const errEl = document.getElementById("loginError");
+  errEl.classList.add("hidden");
+  btn.disabled = true; btn.textContent = "Logging in…";
+  try {
+    await signInWithEmailAndPassword(
+      auth,
+      document.getElementById("loginEmail").value.trim(),
+      document.getElementById("loginPassword").value
+    );
+    window.location.href = "index.html";
+  } catch (err) {
+    errEl.textContent = friendlyError(err);
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false; btn.textContent = "Log in";
+  }
+});
+
+// ---- SIGN UP ----
+signupForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("signupBtn");
+  const errEl = document.getElementById("signupError");
+  errEl.classList.add("hidden");
+  btn.disabled = true; btn.textContent = "Creating…";
+  try {
+    const cred = await createUserWithEmailAndPassword(
+      auth,
+      document.getElementById("suEmail").value.trim(),
+      document.getElementById("suPassword").value
+    );
+    const shopId = genShopId();
+
+    // Shop document
+    await setDoc(doc(db, "shops", shopId), {
+      shopName: document.getElementById("suShopName").value.trim(),
+      shopType: document.getElementById("suShopType").value,
+      ownerId: cred.user.uid,
+      subscriptionStatus: "inactive",
+      createdAt: new Date().toISOString(),
+    });
+
+    // User profile, linked to the shop
+    const name = document.getElementById("suName").value.trim();
+    const email = document.getElementById("suEmail").value.trim();
+    await setDoc(doc(db, "users", cred.user.uid), {
+      name, email, role: "Owner", shopId,
+    });
+
+    // Mirror into the shop's staff list so the Team page can list members
+    // without needing to query across /users (rules don't allow that).
+    await setDoc(doc(db, "shops", shopId, "staff", cred.user.uid), {
+      name, email, role: "Owner", joinedAt: new Date().toISOString(),
+    });
+
+    window.location.href = "paywall.html";
+  } catch (err) {
+    errEl.textContent = friendlyError(err);
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false; btn.textContent = "Create my shop";
+  }
+});
+
+// ---- JOIN SHOP (staff) ----
+joinForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById("joinBtn");
+  const errEl = document.getElementById("joinError");
+  errEl.classList.add("hidden");
+  btn.disabled = true; btn.textContent = "Joining…";
+
+  try {
+    const shopId = joinCodeToShopId(document.getElementById("jCode").value);
+    const shopSnap = await getDoc(doc(db, "shops", shopId));
+    if (!shopSnap.exists()) {
+      throw { code: "custom/no-shop" };
+    }
+
+    const name = document.getElementById("jName").value.trim();
+    const email = document.getElementById("jEmail").value.trim();
+    const cred = await createUserWithEmailAndPassword(
+      auth, email, document.getElementById("jPassword").value
+    );
+
+    await setDoc(doc(db, "users", cred.user.uid), {
+      name, email, role: "Staff", shopId,
+    });
+    await setDoc(doc(db, "shops", shopId, "staff", cred.user.uid), {
+      name, email, role: "Staff", joinedAt: new Date().toISOString(),
+    });
+
+    window.location.href = "index.html";
+  } catch (err) {
+    errEl.textContent = err.code === "custom/no-shop"
+      ? "No shop found with that code. Check it and try again."
+      : friendlyError(err);
+    errEl.classList.remove("hidden");
+  } finally {
+    btn.disabled = false; btn.textContent = "Join shop";
+  }
+});
+
+function friendlyError(err) {
+  const code = err?.code || "";
+  if (code.includes("email-already-in-use")) return "That email already has a shop. Try logging in instead.";
+  if (code.includes("invalid-email")) return "That email address doesn't look right.";
+  if (code.includes("weak-password")) return "Please use at least 6 characters.";
+  if (code.includes("wrong-password") || code.includes("invalid-credential")) return "Wrong email or password.";
+  if (code.includes("user-not-found")) return "No shop found with that email.";
+  return "Something went wrong. Please try again.";
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Activate</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen flex items-center justify-center px-4 py-10">
+  <div class="w-full max-w-md">
+    <div class="text-center mb-6">
+      <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Last step</p>
+      <h1 class="font-display text-3xl mt-2">Activate <span id="shopNameLabel">your shop</span></h1>
+      <p class="mt-2 text-sm" style="color:var(--paper-dim)">KSh 300 unlocks your dashboard for 30 days.</p>
+    </div>
+
+    <div id="payCard" class="receipt-card p-6">
+      <label class="block text-sm font-mono mb-1" style="color:#7A7060">M-Pesa number</label>
+      <input id="phone" type="tel" placeholder="07XX XXX XXX" required
+        class="w-full border rounded-lg px-3 py-2.5 mb-4" style="border-color:#C9C1AA;background:#fff" />
+      <button id="payBtn" class="btn-primary w-full">Pay KSh 300 with M-Pesa</button>
+      <p id="payError" class="text-sm mt-2 hidden" style="color:var(--matatu)"></p>
+      <p class="text-xs mt-4 font-mono" style="color:#7A7060">
+        This is a demo STK push. Wire this button to Safaricom's Daraja API in production —
+        see the README for where that call belongs.
+      </p>
+    </div>
+
+    <div id="successCard" class="receipt-card p-6 text-center hidden">
+      <p class="font-display text-2xl" style="color:var(--duka-teal)">Payment received</p>
+      <p class="text-sm mt-2" style="color:#7A7060">Taking you to your dashboard…</p>
+    </div>
+
+    <div class="text-center mt-6">
+      <button id="logoutBtn" class="btn-ghost text-sm">Log out</button>
+    </div>
+  </div>
+
+<script type="module">
+import { db, doc, getDoc, updateDoc, requireShop, wireLogout } from "./firebase-config.js";
+
+let currentShopId = null;
+
+requireShop(({ shopData, shopId }) => {
+  currentShopId = shopId;
+  document.getElementById("shopNameLabel").textContent = shopData.shopName || "your shop";
+}, { skipPaywallCheck: true });
+
+wireLogout(document.getElementById("logoutBtn"));
+
+document.getElementById("payBtn").addEventListener("click", async () => {
+  const phone = document.getElementById("phone").value.trim();
+  const errEl = document.getElementById("payError");
+  const btn = document.getElementById("payBtn");
+  errEl.classList.add("hidden");
+
+  if (!/^0\d{9}$/.test(phone)) {
+    errEl.textContent = "Enter a valid number, e.g. 0712345678";
+    errEl.classList.remove("hidden");
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = "Sending STK push to " + phone + "…";
+
+  // Simulated Daraja STK push round-trip. In production, call your backend,
+  // which calls Safaricom's Daraja API, then updates Firestore from a
+  // webhook once Safaricom confirms payment — never trust the client alone
+  // for real money.
+  setTimeout(async () => {
+    const expiry = new Date();
+    expiry.setDate(expiry.getDate() + 30);
+    await updateDoc(doc(db, "shops", currentShopId), {
+      subscriptionStatus: "active",
+      subscriptionExpiresAt: expiry.toISOString(),
+      lastPaymentPhone: phone,
+    });
+    document.getElementById("payCard").classList.add("hidden");
+    document.getElementById("successCard").classList.remove("hidden");
+    setTimeout(() => { window.location.href = "dashboard.html"; }, 1400);
+  }, 1600);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Duka Ledger — Inventory</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="shared.css" />
+</head>
+<body class="min-h-screen pb-24">
+
+  <header class="px-5 pt-6 pb-4 flex items-center justify-between">
+    <div>
+      <p class="font-mono text-xs tracking-widest uppercase" style="color:var(--sukari)">Inventory</p>
+      <h1 class="font-display text-2xl" id="shopNameLabel">—</h1>
+    </div>
+    <button id="addBtn" class="btn-primary text-sm px-4 py-2">+ Add product</button>
+  </header>
+
+  <hr class="chalk-rule mx-5" />
+
+  <main class="px-5 mt-6 max-w-lg mx-auto">
+    <div id="emptyState" class="hidden text-center py-16">
+      <p class="font-display text-lg" style="color:var(--paper-dim)">Your shelves are empty</p>
+      <p class="text-sm mt-1" style="color:var(--paper-dim)">Add your first product to start tracking stock.</p>
+    </div>
+    <div id="items" class="space-y-3"></div>
+  </main>
+
+  <!-- Add product modal -->
+  <div id="modal" class="hidden fixed inset-0 flex items-end sm:items-center justify-center p-4" style="background:rgba(0,0,0,.6)">
+    <div class="receipt-card p-6 w-full max-w-sm">
+      <p class="font-display text-lg mb-4">Add product</p>
+      <form id="addForm" class="space-y-3">
+        <input id="pName" placeholder="Product name" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        <select id="pUnit" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff">
+          <option value="pcs">Pieces</option>
+          <option value="kg">Kilograms</option>
+          <option value="bag">Bags</option>
+          <option value="litre">Litres</option>
+        </select>
+        <div class="grid grid-cols-2 gap-3">
+          <input id="pBuy" type="number" step="0.01" min="0" placeholder="Buying price" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+          <input id="pSell" type="number" step="0.01" min="0" placeholder="Selling price" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <input id="pStock" type="number" step="0.01" min="0" placeholder="Current stock" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+          <input id="pMin" type="number" step="0.01" min="0" placeholder="Restock alert at" required class="w-full border rounded-lg px-3 py-2.5" style="border-color:#C9C1AA;background:#fff" />
+        </div>
+        <div class="flex gap-3 pt-2">
+          <button type="button" id="cancelBtn" class="btn-ghost flex-1" style="color:var(--ink);border-color:#C9C1AA">Cancel</button>
+          <button type="submit" id="saveBtn" class="btn-primary flex-1">Save product</button>
+        </div>
+        <p id="formError" class="text-sm hidden" style="color:var(--matatu)"></p>
+      </form>
+    </div>
+  </div>
+
+  <nav class="fixed bottom-0 left-0 right-0 flex justify-around py-3 overflow-x-auto" style="background:var(--chalk-bg-2); border-top:1px solid var(--chalk-line)">
+    <a href="dashboard.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Dashboard</a>
+    <a href="pos.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Sell</a>
+    <a href="inventory.html" class="font-mono text-[11px]" style="color:var(--sukari)">Stock</a>
+    <a href="debts.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Debts</a>
+    <a href="staff.html" class="font-mono text-[11px]" style="color:var(--paper-dim)">Team</a>
+  </nav>
+
+<script type="module">
+import { db, collection, addDoc, onSnapshot, requireShop, formatKsh } from "./firebase-config.js";
+
+let currentShopId = null;
+
+requireShop(({ shopData, shopId, userData }) => {
+  currentShopId = shopId;
+  document.getElementById("shopNameLabel").textContent = shopData.shopName;
+
+  // Only the shop owner manages the product catalog — staff can sell
+  // against it but shouldn't add or reprice items.
+  if (userData.role !== "Owner") {
+    document.getElementById("addBtn").classList.add("hidden");
+  }
+
+  onSnapshot(collection(db, "shops", shopId, "inventory"), (snap) => {
+    const itemsEl = document.getElementById("items");
+    const empty = document.getElementById("emptyState");
+    if (snap.empty) {
+      empty.classList.remove("hidden");
+      itemsEl.innerHTML = "";
+      return;
+    }
+    empty.classList.add("hidden");
+
+    const rows = [];
+    snap.forEach(d => rows.push({ id: d.id, ...d.data() }));
+    rows.sort((a, b) => a.productName.localeCompare(b.productName));
+
+    itemsEl.innerHTML = rows.map(it => {
+      const low = it.currentStock <= it.minStockAlert;
+      const out = it.currentStock <= 0;
+      const badge = out
+        ? `<span class="badge-out">Out of stock</span>`
+        : low ? `<span class="badge-alert">Restock needed!</span>` : "";
+      return `
+        <div class="receipt-card p-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="font-semibold">${escapeHtml(it.productName)}</p>
+              <p class="text-xs font-mono mt-0.5" style="color:#7A7060">
+                ${it.currentStock} ${it.unitOfMeasure} left · buy ${formatKsh(it.buyingPrice)} / sell ${formatKsh(it.sellingPrice)}
+              </p>
+            </div>
+            ${badge}
+          </div>
+          ${(low || out) ? `<a href="suppliers.html" class="text-xs font-mono underline mt-2 inline-block" style="color:var(--matatu)">Order more →</a>` : ""}
+        </div>`;
+    }).join("");
+  });
+});
+
+const modal = document.getElementById("modal");
+document.getElementById("addBtn").onclick = () => modal.classList.remove("hidden");
+document.getElementById("cancelBtn").onclick = () => modal.classList.add("hidden");
+
+document.getElementById("addForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const errEl = document.getElementById("formError");
+  errEl.classList.add("hidden");
+  const saveBtn = document.getElementById("saveBtn");
+  saveBtn.disabled = true; saveBtn.textContent = "Saving…";
+
+  try {
+    await addDoc(collection(db, "shops", currentShopId, "inventory"), {
+      productName: document.getElementById("pName").value.trim(),
+      unitOfMeasure: document.getElementById("pUnit").value,
+      buyingPrice: parseFloat(document.getElementById("pBuy").value),
+      sellingPrice: parseFloat(document.getElementById("pSell").value),
+      currentStock: parseFloat(document.getElementById("pStock").value),
+      minStockAlert: parseFloat(document.getElementById("pMin").value),
+    });
+    document.getElementById("addForm").reset();
+    modal.classList.add("hidden");
+  } catch (err) {
+    errEl.textContent = "Couldn't save that product. Please try again.";
+    errEl.classList.remove("hidden");
+  } finally {
+    saveBtn.disabled = false; saveBtn.textContent = "Save product";
+  }
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>
